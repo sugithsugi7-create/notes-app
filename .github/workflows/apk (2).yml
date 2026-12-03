@@ -1,0 +1,590 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the Android project
+        run: |
+          mkdir -p app app/src/main app/src/main/java/com/mushroommedia/notes app/src/main/res/drawable app/src/main/res/mipmap-anydpi app/src/main/res/mipmap-anydpi-v26 app/src/main/res/values
+
+          cat > settings.gradle <<'SETTINGS'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "Notes"
+          include ":app"
+          SETTINGS
+
+          cat > build.gradle <<'ROOTGRADLE'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          ROOTGRADLE
+
+          cat > gradle.properties <<'GRADLEPROPS'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          GRADLEPROPS
+
+          cat > app/build.gradle <<'APPGRADLE'
+          plugins { id 'com.android.application' }
+
+          android {
+              namespace 'com.mushroommedia.notes'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.mushroommedia.notes"
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      // debug keystore, so the APK installs without extra setup
+                      signingConfig signingConfigs.debug
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              lint {
+                  abortOnError false
+                  checkReleaseBuilds false
+              }
+          }
+
+          // No third-party libraries: the app uses only the Android platform.
+          dependencies { }
+          APPGRADLE
+
+          cat > app/src/main/AndroidManifest.xml <<'MANIFEST'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:hardwareAccelerated="true"
+                  android:theme="@style/AppTheme">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTop"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <provider
+                      android:name=".ShareProvider"
+                      android:authorities="${applicationId}.files"
+                      android:exported="false"
+                      android:grantUriPermissions="true" />
+              </application>
+          </manifest>
+          MANIFEST
+
+          cat > app/src/main/res/values/strings.xml <<'STRINGS'
+          <resources>
+              <string name="app_name">Notes</string>
+          </resources>
+          STRINGS
+
+          cat > app/src/main/res/values/colors.xml <<'COLORS'
+          <resources>
+              <color name="ic_launcher_background">#1A1B20</color>
+              <color name="window_bg">#F7F6F3</color>
+          </resources>
+          COLORS
+
+          cat > app/src/main/res/values/themes.xml <<'THEMES'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <item name="android:windowBackground">@color/window_bg</item>
+              </style>
+          </resources>
+          THEMES
+
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'ICFG'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#F97316"
+                  android:pathData="M34,28h34a6,6 0 0 1 6,6v40a6,6 0 0 1 -6,6h-34a6,6 0 0 1 -6,-6v-40a6,6 0 0 1 6,-6z" />
+              <path android:fillColor="#E11D48"
+                  android:pathData="M60,28h8a6,6 0 0 1 6,6v40a6,6 0 0 1 -6,6h-8z" />
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M38,40h26v4h-26z M38,50h26v4h-26z M38,60h16v4h-16z" />
+          </vector>
+          ICFG
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'ICV26'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          ICV26
+
+          cat > app/src/main/res/mipmap-anydpi/ic_launcher.xml <<'ICANY'
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:drawable="@color/ic_launcher_background" />
+              <item android:drawable="@drawable/ic_launcher_foreground" />
+          </layer-list>
+          ICANY
+
+          cat > app/src/main/java/com/mushroommedia/notes/MainActivity.java <<'MAINACTIVITY'
+          package com.mushroommedia.notes;
+
+          import android.annotation.SuppressLint;
+          import android.app.Activity;
+          import android.content.ActivityNotFoundException;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
+
+          public class MainActivity extends Activity {
+
+              private static final int REQ_FILE = 1001;
+              private WebView web;
+              private ValueCallback<Uri[]> pendingFiles;
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+
+                  web = new WebView(this);
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setLoadWithOverviewMode(true);
+                  s.setUseWideViewPort(true);
+                  s.setSupportZoom(false);
+                  s.setTextZoom(100);
+
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                          Uri u = r.getUrl();
+                          String sch = u.getScheme();
+                          if (sch != null && (sch.equals("http") || sch.equals("https") || sch.equals("mailto"))) {
+                              try {
+                                  startActivity(new Intent(Intent.ACTION_VIEW, u));
+                              } catch (ActivityNotFoundException ignored) { }
+                              return true;
+                          }
+                          return false;
+                      }
+                  });
+
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb,
+                                                       FileChooserParams params) {
+                          if (pendingFiles != null) pendingFiles.onReceiveValue(null);
+                          pendingFiles = cb;
+
+                          Intent pick = null;
+                          try {
+                              pick = params.createIntent();
+                          } catch (Exception ignored) { }
+                          if (pick == null) {
+                              pick = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*");
+                          }
+                          pick.addCategory(Intent.CATEGORY_OPENABLE);
+
+                          Intent chooser = Intent.createChooser(pick, "Select");
+                          if (params.isCaptureEnabled()) {
+                              Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                              if (cam.resolveActivity(getPackageManager()) != null) {
+                                  chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{ cam });
+                              }
+                          }
+                          try {
+                              startActivityForResult(chooser, REQ_FILE);
+                          } catch (ActivityNotFoundException e) {
+                              pendingFiles = null;
+                              toast("No app available to pick files");
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+
+                  web.addJavascriptInterface(new Bridge(), "Android");
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  web.evaluateJavascript(
+                          "(function(){try{return window.__back&&window.__back()?'1':'0'}catch(e){return '0'}})()",
+                          new ValueCallback<String>() {
+                              @Override
+                              public void onReceiveValue(String value) {
+                                  if (value == null || !value.contains("1")) finish();
+                              }
+                          });
+              }
+
+              @Override
+              protected void onActivityResult(int req, int res, Intent data) {
+                  super.onActivityResult(req, res, data);
+                  if (req != REQ_FILE || pendingFiles == null) return;
+
+                  Uri[] out = null;
+                  if (res == RESULT_OK) {
+                      if (data != null && (data.getData() != null || data.getClipData() != null)) {
+                          out = WebChromeClient.FileChooserParams.parseResult(res, data);
+                      } else if (data != null && data.getExtras() != null
+                              && data.getExtras().get("data") != null) {
+                          Uri u = saveCameraShot(data);
+                          if (u != null) out = new Uri[]{ u };
+                      }
+                  }
+                  pendingFiles.onReceiveValue(out);
+                  pendingFiles = null;
+              }
+
+              private Uri saveCameraShot(Intent data) {
+                  try {
+                      android.graphics.Bitmap bmp = (android.graphics.Bitmap) data.getExtras().get("data");
+                      if (bmp == null) return null;
+                      File f = sharedFile("photo-" + System.currentTimeMillis() + ".jpg");
+                      FileOutputStream fo = new FileOutputStream(f);
+                      bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, fo);
+                      fo.close();
+                      return ShareProvider.uriFor(this, f);
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              private void toast(final String m) {
+                  runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          Toast.makeText(MainActivity.this, m, Toast.LENGTH_SHORT).show();
+                      }
+                  });
+              }
+
+              private static String safeName(String n) {
+                  if (n == null || n.trim().isEmpty()) return "file";
+                  return n.replaceAll("[\\\\/:*?\"<>|]", "_");
+              }
+
+              private File sharedFile(String name) throws Exception {
+                  File dir = new File(getCacheDir(), "shared");
+                  if (!dir.exists() && !dir.mkdirs()) throw new Exception("no folder");
+                  return new File(dir, safeName(name));
+              }
+
+              private File writeShared(String name, String base64) throws Exception {
+                  File f = sharedFile(name);
+                  byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                  FileOutputStream fo = new FileOutputStream(f);
+                  fo.write(bytes);
+                  fo.close();
+                  return f;
+              }
+
+              /** Called from the page's JavaScript. */
+              public class Bridge {
+
+                  /** Hand a file to another app: a PDF reader, a spreadsheet app, and so on. */
+                  @JavascriptInterface
+                  public void openFile(String name, String mime, String base64) {
+                      try {
+                          File f = writeShared(name, base64);
+                          Uri u = ShareProvider.uriFor(MainActivity.this, f);
+                          Intent i = new Intent(Intent.ACTION_VIEW);
+                          i.setDataAndType(u, (mime == null || mime.isEmpty()) ? "*/*" : mime);
+                          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                          Intent chooser = Intent.createChooser(i, "Open with");
+                          chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                          startActivity(chooser);
+                      } catch (ActivityNotFoundException e) {
+                          toast("No app on this phone can open that file");
+                      } catch (Exception e) {
+                          toast("Could not open the file");
+                      }
+                  }
+
+                  /** Save a file into the phone's Downloads folder. */
+                  @JavascriptInterface
+                  public void saveFile(String name, String mime, String base64) {
+                      try {
+                          byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                          String type = (mime == null || mime.isEmpty()) ? "application/octet-stream" : mime;
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                              ContentValues cv = new ContentValues();
+                              cv.put(MediaStore.Downloads.DISPLAY_NAME, safeName(name));
+                              cv.put(MediaStore.Downloads.MIME_TYPE, type);
+                              cv.put(MediaStore.Downloads.IS_PENDING, 1);
+                              Uri item = getContentResolver()
+                                      .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                              if (item == null) { toast("Could not save the file"); return; }
+                              OutputStream os = getContentResolver().openOutputStream(item);
+                              if (os == null) { toast("Could not save the file"); return; }
+                              os.write(bytes);
+                              os.close();
+                              cv.clear();
+                              cv.put(MediaStore.Downloads.IS_PENDING, 0);
+                              getContentResolver().update(item, cv, null, null);
+                              toast("Saved to Downloads");
+                          } else {
+                              File dir = Environment
+                                      .getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                              if (!dir.exists() && !dir.mkdirs()) { toast("Could not save the file"); return; }
+                              File f = new File(dir, safeName(name));
+                              FileOutputStream fo = new FileOutputStream(f);
+                              fo.write(bytes);
+                              fo.close();
+                              toast("Saved to Downloads");
+                          }
+                      } catch (Exception e) {
+                          toast("Could not save the file");
+                      }
+                  }
+
+                  /** Send a file to another app through the share sheet. */
+                  @JavascriptInterface
+                  public void shareFile(String name, String mime, String base64) {
+                      try {
+                          File f = writeShared(name, base64);
+                          Uri u = ShareProvider.uriFor(MainActivity.this, f);
+                          Intent i = new Intent(Intent.ACTION_SEND);
+                          i.setType((mime == null || mime.isEmpty()) ? "*/*" : mime);
+                          i.putExtra(Intent.EXTRA_STREAM, u);
+                          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                          Intent chooser = Intent.createChooser(i, "Share");
+                          chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                          startActivity(chooser);
+                      } catch (Exception e) {
+                          toast("Could not share the file");
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public void note(String m) { toast(m); }
+
+                  @JavascriptInterface
+                  public boolean available() { return true; }
+              }
+          }
+          MAINACTIVITY
+
+          cat > app/src/main/java/com/mushroommedia/notes/ShareProvider.java <<'SHAREPROVIDER'
+          package com.mushroommedia.notes;
+
+          import android.content.ContentProvider;
+          import android.content.ContentValues;
+          import android.database.Cursor;
+          import android.database.MatrixCursor;
+          import android.net.Uri;
+          import android.os.ParcelFileDescriptor;
+          import android.provider.OpenableColumns;
+          import android.webkit.MimeTypeMap;
+
+          import java.io.File;
+          import java.io.FileNotFoundException;
+
+          /**
+           * Hands files from the app's cache to other apps as content:// URIs,
+           * so a PDF or a spreadsheet can be opened in whatever app the phone has.
+           * Written out in full here so the app needs no support libraries.
+           */
+          public class ShareProvider extends ContentProvider {
+
+              public static Uri uriFor(android.content.Context ctx, File file) {
+                  return Uri.parse("content://" + ctx.getPackageName() + ".files/" + file.getName());
+              }
+
+              private File fileOf(Uri uri) {
+                  String name = uri.getLastPathSegment();
+                  if (name == null) return null;
+                  name = new File(name).getName();            // never step outside the folder
+                  File dir = new File(getContext().getCacheDir(), "shared");
+                  return new File(dir, name);
+              }
+
+              @Override
+              public boolean onCreate() { return true; }
+
+              @Override
+              public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+                  File f = fileOf(uri);
+                  if (f == null || !f.exists()) throw new FileNotFoundException(String.valueOf(uri));
+                  return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+              }
+
+              @Override
+              public String getType(Uri uri) {
+                  String name = uri.getLastPathSegment();
+                  if (name == null) return "application/octet-stream";
+                  int dot = name.lastIndexOf('.');
+                  if (dot < 0) return "application/octet-stream";
+                  String ext = name.substring(dot + 1).toLowerCase();
+                  String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                  return mime != null ? mime : "application/octet-stream";
+              }
+
+              @Override
+              public Cursor query(Uri uri, String[] projection, String sel, String[] selArgs, String sort) {
+                  File f = fileOf(uri);
+                  if (f == null || !f.exists()) return null;
+                  String[] cols = { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };
+                  MatrixCursor c = new MatrixCursor(cols, 1);
+                  c.addRow(new Object[]{ f.getName(), f.length() });
+                  return c;
+              }
+
+              @Override
+              public Uri insert(Uri uri, ContentValues values) { return null; }
+
+              @Override
+              public int delete(Uri uri, String sel, String[] args) { return 0; }
+
+              @Override
+              public int update(Uri uri, ContentValues v, String sel, String[] args) { return 0; }
+          }
+          SHAREPROVIDER
+
+          mkdir -p app/src/main/assets
+          SRC=""
+          for f in index.html "index (1).html" app.html; do [ -f "$f" ] && SRC="$f" && break; done
+          if [ -z "$SRC" ]; then SRC=$(ls *.html 2>/dev/null | head -1); fi
+          if [ -z "$SRC" ]; then echo "::error::No .html file in the repository root"; exit 1; fi
+          cp "$SRC" app/src/main/assets/index.html
+          echo "project ready, app page from $SRC"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Find the Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for c in /usr/local/lib/android/sdk $HOME/Android/Sdk /opt/android-sdk; do
+              [ -d "$c" ] && SDK="$c" && break
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then echo "::error::No Android SDK on this runner"; exit 1; fi
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          echo "sdk.dir=$SDK" > local.properties
+          MGR=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -z "$MGR" ] && [ -x "$SDK/tools/bin/sdkmanager" ]; then MGR="$SDK/tools/bin/sdkmanager"; fi
+          if [ -n "$MGR" ]; then
+            yes | "$MGR" --licenses > /dev/null 2>&1 || true
+            "$MGR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
+          if [ ! -d "$SDK/platforms/android-34" ]; then echo "::error::android-34 missing"; exit 1; fi
+
+      - name: Install Gradle
+        run: |
+          GV=8.9
+          curl -sSfL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$GV-bin.zip"
+          unzip -q /tmp/gradle.zip -d "$HOME/gradletool"
+          echo "$HOME/gradletool/gradle-$GV/bin" >> $GITHUB_PATH
+          "$HOME/gradletool/gradle-$GV/bin/gradle" --version
+
+      - name: Build the APK
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+
+      - name: Report the failure
+        if: failure()
+        run: |
+          echo "===== last 200 lines ====="
+          tail -200 /tmp/build.log || true
+          echo "===== surfaced ====="
+          {
+            awk '/FAILURE: Build (failed|completed)/{f=1} f' /tmp/build.log | head -45
+            grep -E "Duplicate class|\.java:[0-9]+: error:|^AAPT:|error: " /tmp/build.log | head -25
+          } | sed 's/[[:space:]]\+/ /g' | grep -v '^ *$' | head -45 | while IFS= read -r line; do
+            printf '::error::%s\n' "$(printf '%s' "$line" | tr -d '\r' | cut -c1-280)"
+          done
+
+      - name: Collect the APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/Notes.apk
+          ls -lh out
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notes-APK
+          path: out/Notes.apk
+          if-no-files-found: error
+
+      - name: Publish a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Notes (build ${{ github.run_number }})
+          body: Download Notes.apk below and open it on your phone to install.
+          files: out/Notes.apk
